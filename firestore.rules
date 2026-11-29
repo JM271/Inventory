@@ -175,11 +175,21 @@ service cloud.firestore {
         allow delete: if admin();
       }
       // The products' pictures: one document per picture, named like the
-      // file in a product's imageAsset. Written only by tool/product_images
-      // with the Firebase CLI's login; the apps just read them.
+      // file in a product's imageAsset. Written by tool/product_images with
+      // the Firebase CLI's login; members may only add a new one (the photo
+      // of a product added in the app), never change or delete one.
       match /productImages/{name} {
         allow read: if member();
-        allow write: if false;
+        allow create: if member()
+          && name.matches('[a-z0-9-]{1,200}[.](jpg|png)')
+          && request.resource.data.keys().hasAll(['bytes', 'contentType'])
+          && request.resource.data.keys().hasOnly(['bytes', 'contentType', 'sha256'])
+          && request.resource.data.bytes is bytes
+          && request.resource.data.bytes.size() > 0
+          && request.resource.data.bytes.size() <= 921600
+          && request.resource.data.contentType in ['image/jpeg', 'image/png']
+          && text(request.resource.data.get('sha256', ''), 64);
+        allow update, delete: if false;
       }
       // The order list: one document per catalogue product to order, with
       // the quantity. Shared by all members; emptied after ordering.

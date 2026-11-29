@@ -24,6 +24,10 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>To take a photo of a new product for the catalogue.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>To choose a photo of a new product for the catalogue.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

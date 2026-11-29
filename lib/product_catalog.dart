@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'order_list.dart';
 import 'part.dart';
@@ -192,14 +193,18 @@ class _ProductCatalogPageState extends State<ProductCatalogPage> {
     final products = await catalog;
     if (!mounted) return;
     final created = await Navigator.of(context).push<Part>(
-      MaterialPageRoute(
-        builder: (_) => _NewProductPage(products: products, cloud: cloud),
-      ),
+      MaterialPageRoute(builder: (_) => NewProductPage(products: products)),
     );
     if (created == null || !mounted) return;
-    setState(() {
-      catalog = loadProductCatalog(cloud: cloud);
-    });
+    // Chosen right away, like tapping it in the list: the stock part is
+    // added next.
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context, created);
+    } else {
+      setState(() {
+        catalog = loadProductCatalog(cloud: cloud);
+      });
+    }
   }
 
   @override
@@ -351,22 +356,88 @@ String newProductSku({
       .replaceAll(RegExp(r'^-+|-+$'), '');
 }
 
-class _NewProductPage extends StatefulWidget {
-  const _NewProductPage({required this.products, this.cloud});
-  final CloudInventory? cloud;
-  final List<Part> products;
+/// Takes a product photo; replaced in tests.
+typedef PhotoPicker = Future<Uint8List?> Function(ImageSource source);
 
-  @override
-  State<_NewProductPage> createState() => _NewProductPageState();
+Future<Uint8List?> _pickPhoto(ImageSource source) async {
+  // Low resolution: enough to recognise the part in the catalogue, small
+  // to save and quick to load (typically 15–30 KB).
+  final file = await ImagePicker().pickImage(
+    source: source,
+    maxWidth: 400,
+    maxHeight: 400,
+    imageQuality: 60,
+  );
+  return file?.readAsBytes();
 }
 
-class _NewProductPageState extends State<_NewProductPage> {
+/// The file name a new product's photo is saved under: its SKU, readable,
+/// and the time, so a photo never replaces another one.
+String newProductPhotoAsset(String sku, DateTime time, {bool png = false}) {
+  var slug = sku
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+      .replaceAll(RegExp(r'^-+|-+$'), '');
+  if (slug.length > 60) slug = slug.substring(0, 60);
+  return 'assets/products/${slug.isEmpty ? 'product' : slug}-'
+      '${time.millisecondsSinceEpoch}.${png ? 'png' : 'jpg'}';
+}
+
+/// Adds a product to the catalogue, with a photo taken on the spot when
+/// signed in to Firebase. [name], [productId], [orderNumber] and [category]
+/// prefill the form, e.g. with what was typed in "Add a part".
+class NewProductPage extends StatefulWidget {
+  const NewProductPage({
+    super.key,
+    this.products,
+    this.name = '',
+    this.productId = '',
+    this.orderNumber = '',
+    this.category,
+    this.pickPhoto = _pickPhoto,
+  });
+
+  /// The catalogue, to refuse a number that is already in it; loaded here
+  /// when not given.
+  final List<Part>? products;
+  final String name, productId, orderNumber;
+  final String? category;
+  final PhotoPicker pickPhoto;
+
+  @override
+  State<NewProductPage> createState() => _NewProductPageState();
+}
+
+class _NewProductPageState extends State<NewProductPage> {
   final form = GlobalKey<FormState>();
-  final name = TextEditingController();
-  final productNumber = TextEditingController();
-  final orderNumber = TextEditingController();
-  String category = categories.first;
+  late final name = TextEditingController(text: widget.name);
+  late final productNumber = TextEditingController(text: widget.productId);
+  late final orderNumber = TextEditingController(text: widget.orderNumber);
+  late String category = categories.contains(widget.category)
+      ? widget.category!
+      : categories.first;
+  late List<Part> products = widget.products ?? const [];
+  CloudInventory? cloud;
+  Uint8List? photo;
   bool saving = false;
+  bool initialized = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (initialized) return;
+    initialized = true;
+    cloud = CloudInventoryScope.of(context);
+    if (widget.products == null) {
+      loadProductCatalog(cloud: cloud).then(
+        (loaded) {
+          if (mounted) setState(() => products = loaded);
+        },
+        // The transaction still refuses a number that exists.
+        onError: (Object _) {},
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -382,20 +453,105 @@ class _NewProductPageState extends State<_NewProductPage> {
     name: name.text,
   );
 
+  void tell(String message) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+
+  Future<void> takePhoto(ImageSource source) async {
+    FocusScope.of(context).unfocus();
+    Uint8List? bytes;
+    try {
+      bytes = await widget.pickPhoto(source);
+    } catch (e) {
+      if (mounted) {
+        tell(
+          source == ImageSource.camera
+              ? 'Could not open the camera. Allow camera access in the settings.'
+              : 'Could not open the photos.',
+        );
+      }
+      return;
+    }
+    if (bytes == null || !mounted) return;
+    if (ProductImages.contentTypeOf(bytes) == null) {
+      tell('This picture format is not supported. Use a JPEG or PNG.');
+      return;
+    }
+    if (bytes.length > ProductImages.maxBytes) {
+      tell(
+        'The photo is ${bytes.length ~/ 1024} KB; it may be at most '
+        '${ProductImages.maxBytes ~/ 1024} KB.',
+      );
+      return;
+    }
+    setState(() => photo = bytes);
+  }
+
+  Widget photoSection() {
+    final picture = photo;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (picture != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.memory(picture, height: 240, fit: BoxFit.contain),
+            ),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.tonalIcon(
+                onPressed: saving ? null : () => takePhoto(ImageSource.camera),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: Text(picture == null ? 'Take photo' : 'Retake'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton.outlined(
+              tooltip: 'Choose from photos',
+              onPressed: saving ? null : () => takePhoto(ImageSource.gallery),
+              icon: const Icon(Icons.photo_library_outlined),
+            ),
+            if (picture != null) ...[
+              const SizedBox(width: 8),
+              IconButton.outlined(
+                tooltip: 'Remove photo',
+                onPressed: saving ? null : () => setState(() => photo = null),
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+
   Future<void> save() async {
     if (saving || !form.currentState!.validate()) return;
     setState(() => saving = true);
     try {
-      if (widget.cloud != null) {
+      final cloud = this.cloud;
+      if (cloud != null) {
+        final picture = photo;
         final row = {
           'sku': sku.toUpperCase(),
           'name': name.text.trim(),
           'category': category,
           'supplierSku': orderNumber.text.trim(),
-          'imageAsset': '',
+          'imageAsset': picture == null
+              ? ''
+              : newProductPhotoAsset(
+                  sku,
+                  DateTime.now(),
+                  png: ProductImages.contentTypeOf(picture) == 'image/png',
+                ),
           'priceCents': 0,
         };
-        await widget.cloud!.saveProduct(row);
+        await cloud.saveProduct(row, picture: picture);
         if (mounted) Navigator.pop(context, productPart(row));
         return;
       }
@@ -417,13 +573,13 @@ class _NewProductPageState extends State<_NewProductPage> {
       );
       if (!saved) throw StateError('Could not save product');
       if (mounted) Navigator.pop(context, product);
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() => saving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not save product. Please try again.'),
-          ),
+        tell(
+          e is InventoryConflict
+              ? e.message
+              : 'Could not save product. Please try again.',
         );
       }
     }
@@ -437,6 +593,9 @@ class _NewProductPageState extends State<_NewProductPage> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // A picture needs the shared database; without it the product is
+          // only saved on this device.
+          if (cloud != null) photoSection(),
           TextFormField(
             controller: name,
             decoration: const InputDecoration(labelText: 'Product name'),
@@ -459,7 +618,7 @@ class _NewProductPageState extends State<_NewProductPage> {
               final code = sku.toLowerCase();
               // Without a name there is nothing to check yet.
               if (code.isEmpty) return null;
-              if (widget.products.any(
+              if (products.any(
                 (p) =>
                     p.productIdentification.toLowerCase() == code ||
                     p.sku.toLowerCase() == code,

@@ -71,6 +71,8 @@ Only `MS-` products are read; supplier products without an `MS-` number are left
 
 ## Product pictures
 
+**A part that is not in the catalogue** gets a photo while it is added: in **Add a part** tap **Nicht im Katalog? Neues Produkt mit Foto** (or **New product** in the catalog), take a photo or choose one, fill in the name and save. The product and its photo are saved to the catalogue together (the photo at low resolution, at most 400 px and typically 15–30 KB, in `productImages`, e.g. `loctite-243-1764400000000.jpg`), and the part form continues with the new product. Members can only add new pictures this way, never replace one; deploy the updated `firestore.rules` first.
+
 The app reads a product's picture from Firestore (`workshops/molenstraat/productImages`): one document per picture, named like the file in the product's `imageAsset` (`assets/products/oxv8-13.png` → document `oxv8-13.png`). Products that share a picture share the document. To add or replace pictures, put the files (PNG or JPEG, at most 900 KB each) in `assets/products` and run:
 
 ```bash

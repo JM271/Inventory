@@ -1185,6 +1185,28 @@ class _PartEditorState extends State<PartEditor> {
       context,
     ).push<Part>(MaterialPageRoute(builder: (_) => const ProductCatalogPage()));
     if (selected == null || !mounted) return;
+    useProduct(selected);
+  }
+
+  /// For a part that is not in the catalogue: adds it there, with a photo,
+  /// from what was typed so far, and takes it as the part's product.
+  Future<void> addToCatalog() async {
+    FocusScope.of(context).unfocus();
+    final created = await Navigator.of(context).push<Part>(
+      MaterialPageRoute(
+        builder: (_) => NewProductPage(
+          name: name.text.trim(),
+          productId: productNumber.text.trim(),
+          orderNumber: orderNumber.text.trim(),
+          category: category,
+        ),
+      ),
+    );
+    if (created == null || !mounted) return;
+    useProduct(created);
+  }
+
+  void useProduct(Part selected) {
     final matches = widget.existingParts.where(
       (p) => p.sku.toLowerCase() == selected.sku.toLowerCase(),
     );
@@ -1291,6 +1313,14 @@ class _PartEditorState extends State<PartEditor> {
               icon: const Icon(Icons.menu_book_outlined),
               label: const Text('Aus Katalog wählen'),
             ),
+            if (widget.part == null &&
+                catalogPart == null &&
+                CloudInventoryScope.of(context) != null)
+              TextButton.icon(
+                onPressed: addToCatalog,
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: const Text('Nicht im Katalog? Neues Produkt mit Foto'),
+              ),
             if (editingExisting)
               const Padding(
                 padding: EdgeInsets.only(top: 8),

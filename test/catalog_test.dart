@@ -75,10 +75,8 @@ void main() {
     expect(product.productIdentification, 'CUSTOM-001');
     expect(product.orderNumber, '000987');
     expect(product.quantity, 0);
-    await tester.enterText(find.byType(TextField), '000987');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('CUSTOM-001').last);
-    await tester.pumpAndSettle();
+    // The new product is chosen right away.
+    expect(find.byType(ProductCatalogPage), findsNothing);
     expect(selected!.id, product.id);
   });
 

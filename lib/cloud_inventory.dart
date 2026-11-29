@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'part.dart';
+import 'product_images.dart';
 
 class InventoryConflict implements Exception {
   const InventoryConflict(this.message);
@@ -49,7 +50,7 @@ class CloudInventory {
       workshop.collection('partPrices');
 
   /// The products' pictures, one document per file name of an imageAsset.
-  /// Saved by tool/product_images; the app only reads them.
+  /// Saved by tool/product_images, and by the app for a new product's photo.
   CollectionReference<Map<String, dynamic>> get productImages =>
       workshop.collection('productImages');
   CollectionReference<Map<String, dynamic>> get members =>
@@ -236,17 +237,34 @@ class CloudInventory {
   /// Document ID of a product: its upper-case SKU, encoded.
   static String productId(String sku) => documentId(sku.trim().toUpperCase());
 
-  /// Adds a product to the shared catalogue; its SKU must be new.
-  Future<void> saveProduct(Map<String, dynamic> row) async {
+  /// Adds a product to the shared catalogue; its SKU must be new. With a
+  /// [picture] (JPEG or PNG) it is saved under [row]'s imageAsset in the
+  /// same transaction, so there is never a product without its picture.
+  Future<void> saveProduct(
+    Map<String, dynamic> row, {
+    Uint8List? picture,
+  }) async {
     final ref = products.doc(productId(row['sku'] as String));
+    final image = picture == null
+        ? null
+        : productImages.doc(ProductImages.nameOf(row['imageAsset'] as String));
     await db.runTransaction((tx) async {
       if ((await tx.get(ref)).exists) {
         throw const InventoryConflict(
           'Diese Produktnummer ist bereits im Katalog.',
         );
       }
+      if (image != null) {
+        if ((await tx.get(image)).exists) {
+          throw const InventoryConflict('Dieses Foto ist bereits gespeichert.');
+        }
+        tx.set(image, ProductImages.document(picture!));
+      }
       tx.set(ref, row);
     });
+    if (picture != null) {
+      ProductImages.remember(row['imageAsset'] as String, picture);
+    }
   }
 
   /// The order list: one document per catalogue product to order, with the

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
-const { doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, runTransaction, writeBatch, serverTimestamp } = require('firebase/firestore');
+const { doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, runTransaction, writeBatch, serverTimestamp, Bytes } = require('firebase/firestore');
 
 let env;
 const root = 'workshops/molenstraat';
@@ -258,4 +258,19 @@ test('members share the order list', async () => {
   await assertFails(getDocs(collection(client('pending'), `${root}/orderList`)));
   await assertFails(setDoc(doc(client('pending'), `${root}/orderList/x`), { sku: 'X', quantity: 1 }));
   await assertSucceeds(deleteDoc(line));
+});
+
+test('members add a new product picture but never replace one', async () => {
+  const db = client('editor');
+  const jpeg = Bytes.fromUint8Array(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]));
+  const photo = doc(db, `${root}/productImages/loctite-243-1764400000000.jpg`);
+  await assertSucceeds(setDoc(photo, { bytes: jpeg, contentType: 'image/jpeg', sha256: 'a'.repeat(64) }));
+  await assertSucceeds(getDoc(photo));
+  await assertFails(setDoc(photo, { bytes: jpeg, contentType: 'image/jpeg' }));
+  await assertFails(deleteDoc(photo));
+  await assertFails(setDoc(doc(client('pending'), `${root}/productImages/p.jpg`), { bytes: jpeg, contentType: 'image/jpeg' }));
+  await assertFails(setDoc(doc(db, `${root}/productImages/x.gif`), { bytes: jpeg, contentType: 'image/gif' }));
+  await assertFails(setDoc(doc(db, `${root}/productImages/y.jpg`), { bytes: 'not bytes', contentType: 'image/jpeg' }));
+  await assertFails(setDoc(doc(db, `${root}/productImages/z.jpg`), { bytes: jpeg, contentType: 'image/jpeg', extra: 1 }));
+  await assertFails(setDoc(doc(db, `${root}/productImages/big.jpg`), { bytes: Bytes.fromUint8Array(new Uint8Array(921601)), contentType: 'image/jpeg' }));
 });
