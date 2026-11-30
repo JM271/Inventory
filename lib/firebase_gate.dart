@@ -113,7 +113,16 @@ class _MembershipGateState extends State<_MembershipGate> {
     widget.user.uid,
     email: widget.user.email ?? '',
   );
-  late final membership = store.membership;
+  /// Whether the server has confirmed the membership once.
+  bool confirmed = false;
+
+  /// The membership. It must come from the server once; after that, a
+  /// snapshot from the cache (the connection dropped, e.g. while the camera
+  /// is open) is ignored, so the open screens are not thrown away.
+  late final membership = store.membership.where((snapshot) {
+    if (!snapshot.metadata.isFromCache) return confirmed = true;
+    return !confirmed;
+  });
   late final Future<void> profile = FirebaseFirestore.instance
       .collection('users')
       .doc(widget.user.uid)

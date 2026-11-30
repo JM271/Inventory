@@ -5,6 +5,7 @@ import 'cloud_inventory.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -573,14 +574,19 @@ class _NewProductPageState extends State<NewProductPage> {
       );
       if (!saved) throw StateError('Could not save product');
       if (mounted) Navigator.pop(context, product);
-    } catch (e) {
+    } catch (e, stack) {
+      debugPrint('Could not save product: $e\n$stack');
       if (mounted) {
         setState(() => saving = false);
-        tell(
-          e is InventoryConflict
-              ? e.message
-              : 'Could not save product. Please try again.',
-        );
+        tell(switch (e) {
+          InventoryConflict() => e.message,
+          FirebaseException(code: 'permission-denied') =>
+            'Could not save product: the database refused it '
+                '(permission denied). Are the Firestore rules deployed?',
+          FirebaseException() =>
+            'Could not save product (${e.code}). Please try again.',
+          _ => 'Could not save product. Please try again.',
+        });
       }
     }
   }
