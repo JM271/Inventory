@@ -93,6 +93,8 @@ test('custom catalog is shared and cannot be overwritten', async () => {
   await assertSucceeds(getDocs(collection(client('admin'), `${root}/catalog`)));
   await assertFails(updateDoc(doc(db, `${root}/catalog/new`), { name: 'Replacement' }));
   await assertFails(getDocs(collection(client('pending'), `${root}/catalog`)));
+  await assertFails(deleteDoc(doc(db, `${root}/catalog/new`)));
+  await assertSucceeds(deleteDoc(doc(client('admin'), `${root}/catalog/new`)));
 });
 
 test('simultaneous transactions cannot remove more than available stock', async () => {

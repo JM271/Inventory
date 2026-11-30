@@ -197,6 +197,7 @@ class _MembershipGateState extends State<_MembershipGate> {
           }
           return CloudInventoryScope(
             store: store,
+            admin: role == 'admin',
             child: Navigator(
               key: ValueKey('${widget.user.uid}-$role'),
               onGenerateRoute: (_) => MaterialPageRoute<void>(

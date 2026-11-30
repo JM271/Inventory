@@ -267,6 +267,23 @@ class CloudInventory {
     }
   }
 
+  /// Deletes a product from the shared catalogue (admins only), also when it
+  /// was added in an earlier version (catalog), and takes it off the order
+  /// list. Its picture stays in productImages; stock parts made from it are
+  /// not changed.
+  Future<void> deleteProduct(String sku) async {
+    final product = products.doc(productId(sku));
+    final earlier = catalog.doc(documentId(sku.trim().toLowerCase()));
+    await db.runTransaction((tx) async {
+      // Deleted only when it exists, so a product of the shared catalogue
+      // needs no rule for the earlier collection.
+      final old = await tx.get(earlier);
+      tx.delete(product);
+      if (old.exists) tx.delete(earlier);
+      tx.delete(orderList.doc(productId(sku)));
+    });
+  }
+
   /// The order list: one document per catalogue product to order, with the
   /// quantity. Shared by all members.
   CollectionReference<Map<String, dynamic>> get orderList =>
@@ -308,12 +325,21 @@ class CloudInventoryScope extends InheritedWidget {
   const CloudInventoryScope({
     super.key,
     required this.store,
+    this.admin = false,
     required super.child,
   });
   final CloudInventory store;
+
+  /// Whether the signed-in member is an admin, e.g. may delete products.
+  final bool admin;
   static CloudInventory? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<CloudInventoryScope>()?.store;
+  static bool isAdmin(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<CloudInventoryScope>()
+          ?.admin ??
+      false;
   @override
   bool updateShouldNotify(CloudInventoryScope oldWidget) =>
-      store != oldWidget.store;
+      store != oldWidget.store || admin != oldWidget.admin;
 }

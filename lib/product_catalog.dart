@@ -132,6 +132,9 @@ class _ProductCatalogPageState extends State<ProductCatalogPage> {
   late Future<List<Part>> catalog;
   CloudInventory? cloud;
 
+  /// Products are deleted by admins; without Firebase on this device.
+  bool get canDelete => cloud == null || CloudInventoryScope.isAdmin(context);
+
   /// The products marked to be ordered; shown and changed on every row.
   late OrderList orders;
   final catalogSubscriptions = <StreamSubscription<dynamic>>[];
@@ -159,12 +162,16 @@ class _ProductCatalogPageState extends State<ProductCatalogPage> {
               .listen(
                 (_) {
                   if (mounted) {
-                    setState(() => catalog = loadProductCatalog(cloud: cloud));
+                    setState(() {
+                      catalog = loadProductCatalog(cloud: cloud);
+                    });
                   }
                 },
                 onError: (Object error) {
                   if (mounted) {
-                    setState(() => catalog = Future<List<Part>>.error(error));
+                    setState(() {
+                      catalog = Future<List<Part>>.error(error);
+                    });
                   }
                 },
               ),
@@ -205,6 +212,68 @@ class _ProductCatalogPageState extends State<ProductCatalogPage> {
       setState(() {
         catalog = loadProductCatalog(cloud: cloud);
       });
+    }
+  }
+
+  Future<void> deleteProduct(Part product) async {
+    final number = product.productIdentification.isEmpty
+        ? product.supplierOrderNumber
+        : product.productIdentification;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete from the catalogue?'),
+        content: Text(
+          [
+            [number, product.name].where((s) => s.isNotEmpty).join(' · '),
+            'Stock parts made from it stay in the inventory.',
+            if (cloud != null && product.sku.toUpperCase().startsWith('MS-')) 'It is added again by the next bexio import while it is in bexio.',
+          ].join('\n\n'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final cloud = this.cloud;
+      if (cloud != null) {
+        // The catalogue reloads from its listeners.
+        await cloud.deleteProduct(product.sku);
+      } else {
+        await deleteLocalProduct(product.id);
+        if (mounted) {
+          setState(() {
+            catalog = loadProductCatalog();
+          });
+        }
+      }
+      messenger.showSnackBar(
+        SnackBar(content: Text('${product.name} was deleted.')),
+      );
+    } catch (e, stack) {
+      debugPrint('Could not delete product: $e\n$stack');
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            e is FirebaseException && e.code == 'permission-denied'
+                ? 'Only an admin can delete products.'
+                : 'Could not delete the product. Please try again.',
+          ),
+        ),
+      );
     }
   }
 
@@ -322,7 +391,21 @@ class _ProductCatalogPageState extends State<ProductCatalogPage> {
                               ),
                               const SizedBox(width: 8),
                               OrderQuantityControl(orders: orders, sku: p.sku),
-                              const Icon(Icons.chevron_right),
+                              if (canDelete)
+                                PopupMenuButton<void>(
+                                  tooltip: 'More',
+                                  itemBuilder: (_) => [
+                                    PopupMenuItem(
+                                      onTap: () => deleteProduct(p),
+                                      child: const ListTile(
+                                        leading: Icon(Icons.delete_outline),
+                                        title: Text('Delete from catalogue'),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              else
+                                const Icon(Icons.chevron_right),
                             ],
                           ),
                         ],
@@ -337,6 +420,20 @@ class _ProductCatalogPageState extends State<ProductCatalogPage> {
       ],
     ),
   );
+}
+
+/// Deletes a product added on this device (without Firebase).
+Future<void> deleteLocalProduct(String id) async {
+  final prefs = await SharedPreferences.getInstance();
+  final custom = jsonDecode(prefs.getString(_customCatalogKey) ?? '[]') as List;
+  final saved = await prefs.setString(
+    _customCatalogKey,
+    jsonEncode([
+      for (final row in custom)
+        if ((row as Map)['id'] != id) row,
+    ]),
+  );
+  if (!saved) throw StateError('Could not delete product');
 }
 
 /// The number a new product is kept under: our product ID, else the

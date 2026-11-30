@@ -128,7 +128,9 @@ service cloud.firestore {
         allow read: if member();
         allow create: if member() && validPart(request.resource.data)
           && request.resource.data.sku.size() > 0;
-        allow update, delete: if false;
+        allow update: if false;
+        // Like a product of the shared catalogue, deleted by admins only.
+        allow delete: if admin();
       }
       // Offers, their settings and price list are shared by all members.
       match /offers/{offerId} {
