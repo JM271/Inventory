@@ -92,6 +92,29 @@ flutter build web
 
 Android, iOS and web projects are included. Mobile builds require their platform SDKs; iOS also requires signing for a physical device.
 
+## iPhone (TestFlight)
+
+The iPhone app is **Molenstraat Inventory** in App Store Connect (bundle ID `ch.jonas.inventory`, team `3SDUN5C699`, iPhone only) and is handed out through **TestFlight** to internal testers: people invited in App Store Connect → Users and Access and added under TestFlight → Internal Testing. They install the TestFlight app and then Molenstraat Inventory; internal builds need no Apple review but expire after 90 days. In Firebase the app is registered as **Inventory iOS**.
+
+To upload a new build, raise the build number in `pubspec.yaml` (`version: 1.0.0+2`, `+3`, …; App Store Connect refuses a number it already has) and run:
+
+```sh
+tool/ios_testflight.sh              # build, sign, upload
+tool/ios_testflight.sh --no-upload  # only build the signed .ipa in build/ios_release/ipa
+```
+
+The build appears under TestFlight after Apple's processing (10–30 minutes). The script needs Xcode with the iOS platform (Xcode → Settings → Components), Xcode signed in to the Apple account of the team, and CocoaPods for the `printing` plugin. The team has no registered devices, so the archive is built unsigned and signed for distribution on export; the script explains the details. CocoaPods is installed for the user with the Ruby of macOS; on a new Mac (Ruby 2.6, no Homebrew):
+
+```sh
+export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX15.5.sdk DEVELOPER_DIR=/Library/Developer/CommandLineTools
+for g in nap:1.1.1 ffi:1.16.3 concurrent-ruby:1.3.4 zeitwerk:2.6.18 i18n:1.14.7 minitest:5.15.0 activesupport:6.1.7.10; do
+  gem install --user-install --no-document "${g%%:*}" -v "${g##*:}"
+done
+gem install --user-install --no-document cocoapods -v 1.16.2
+```
+
+`firebase_core` (5.0.0) and `firebase_auth` (7.0.0) are pinned to match `cloud_firestore` 7.0.0: all three must use the same Firebase iOS SDK (13.0.0), or Xcode cannot resolve the packages.
+
 Shared inventory is synchronized through Firestore after sign-in and administrator approval. The OneDrive button exports reports separately; it does not synchronize inventory. Legacy local data is device/browser-specific and is removed if that local storage is cleared.
 
 ## Reports

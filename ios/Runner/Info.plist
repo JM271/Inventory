@@ -28,6 +28,8 @@
 	<string>To take a photo of a new product for the catalogue.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>To choose a photo of a new product for the catalogue.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

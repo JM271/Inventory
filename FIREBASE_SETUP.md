@@ -63,7 +63,10 @@ automatisch zusammengeführt.
 
 Android ist bereits über `lib/firebase_config.dart` konfiguriert; die
 zugehörige Datei liegt in `android/app/google-services.json`. Das Pixel kann
-ohne zusätzliche Dart-Defines gestartet werden. Für iOS fehlt noch die Registrierung.
+ohne zusätzliche Dart-Defines gestartet werden. iOS ist als App „Inventory iOS“
+(`1:39036121879:ios:8049471ceaa57bf4cdfd52`) registriert und ebenfalls in
+`lib/firebase_config.dart` eingetragen; eine `GoogleService-Info.plist` braucht
+die App nicht.
 
 
 Beide Apps müssen **im selben Firebase-Projekt** registriert werden:
@@ -85,8 +88,8 @@ flutter run -d <device-id> \
 Die Initialisierung erfolgt explizit über `FirebaseOptions` in Dart. Für diese
 E-Mail/Passwort-Anmeldung sind keine Google-Anmeldedienste oder Analytics nötig.
 Die Android-Konfiguration wurde mit der gelieferten `google-services.json`
-abgeglichen. Die iOS-Konfiguration fehlt noch. iOS-Builds benötigen zusätzlich
-CocoaPods und die iOS-Werkzeuge.
+abgeglichen, die iOS-Konfiguration mit `firebase apps:sdkconfig IOS`. iOS-Builds
+benötigen Xcode mit der iOS-Plattform (Xcode → Settings → Components).
 
 ## Angebots-App (Molenstraat Angebote)
 
