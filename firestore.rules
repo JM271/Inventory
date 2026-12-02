@@ -39,7 +39,7 @@ service cloud.firestore {
              && d.amountCents is int && d.amountCents > 0));
     }
     function validOffer(id, data) {
-      return data.keys().hasOnly(['id', 'number', 'createdAt', 'validUntil', 'status', 'customerName', 'customerPhone', 'customerEmail', 'bikeModel', 'frameNumber', 'problem', 'notes', 'lines', 'discount', 'updatedAt', 'updatedBy'])
+      return data.keys().hasOnly(['id', 'number', 'createdAt', 'validUntil', 'status', 'customerName', 'customerPhone', 'customerEmail', 'customerStreet', 'customerPostalCode', 'customerCity', 'bikeModel', 'frameNumber', 'problem', 'notes', 'lines', 'discount', 'updatedAt', 'updatedBy'])
         && (!('discount' in data) || validOfferDiscount(data.discount))
         && data.keys().hasAll(['id', 'number', 'createdAt', 'validUntil', 'status', 'lines', 'updatedAt', 'updatedBy'])
         && data.id == id
@@ -48,20 +48,24 @@ service cloud.firestore {
         && data.status in ['draft', 'sent', 'accepted', 'declined']
         && text(data.get('customerName', ''), 200) && text(data.get('customerPhone', ''), 100)
         && text(data.get('customerEmail', ''), 200) && text(data.get('bikeModel', ''), 200)
+        && text(data.get('customerStreet', ''), 200) && text(data.get('customerPostalCode', ''), 20)
+        && text(data.get('customerCity', ''), 100)
         && text(data.get('frameNumber', ''), 100) && text(data.get('problem', ''), 5000)
         && text(data.get('notes', ''), 5000)
         && data.lines is list && data.lines.size() <= 200
         && data.updatedAt == request.time && data.updatedBy == request.auth.uid;
     }
     function validOfferSettings(data) {
-      return data.keys().hasOnly(['companyName', 'address', 'phone', 'email', 'hourlyRateCents', 'vatRate', 'pricesIncludeVat', 'validityDays', 'currency', 'footer'])
+      return data.keys().hasOnly(['companyName', 'address', 'phone', 'email', 'hourlyRateCents', 'vatRate', 'pricesIncludeVat', 'validityDays', 'currency', 'footer', 'travelZones'])
         && text(data.get('companyName', ''), 200) && text(data.get('address', ''), 1000)
         && text(data.get('phone', ''), 100) && text(data.get('email', ''), 200)
         && data.get('hourlyRateCents', 0) is int && data.get('hourlyRateCents', 0) >= 0
         && data.get('vatRate', 0) is number && data.get('vatRate', 0) >= 0 && data.get('vatRate', 0) <= 100
         && data.get('pricesIncludeVat', true) is bool
         && data.get('validityDays', 30) is int && data.get('validityDays', 30) >= 0
-        && text(data.get('currency', ''), 10) && text(data.get('footer', ''), 2000);
+        && text(data.get('currency', ''), 10) && text(data.get('footer', ''), 2000)
+        // Travel prices by distance: [{maxKm, priceCents}, …].
+        && data.get('travelZones', []) is list && data.get('travelZones', []).size() <= 20;
     }
     // --- Shared product catalogue (Spoke and offers app) ---
     function validProduct(data) {
@@ -73,6 +77,10 @@ service cloud.firestore {
         && text(data.get('supplierSku', ''), 200)
         && text(data.get('imageAsset', ''), 500)
         && data.get('priceCents', 0) is int && data.get('priceCents', 0) >= 0;
+    }
+    // --- Molenstraat CRM ---
+    function validCrmRecord(id, data) {
+      return data.id == id && id.size() <= 100 && data.keys().size() <= 40;
     }
     match /users/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || admin());
@@ -221,6 +229,33 @@ service cloud.firestore {
           && text(request.resource.data.sku, 200) && request.resource.data.sku.size() > 0
           && request.resource.data.priceCents is int && request.resource.data.priceCents > 0;
         allow delete: if member();
+      }
+      // --- Molenstraat CRM (dealers, deals, consignment bikes) ---
+      // One document per record; the CRM app writes each record whole.
+      // The collections are prefixed with crm so they never mix with the
+      // other apps' data (e.g. the shared catalogue in products).
+      match /crmContacts/{id} { allow read, delete: if member(); allow create, update: if member() && validCrmRecord(id, request.resource.data); }
+      match /crmDeals/{id} { allow read, delete: if member(); allow create, update: if member() && validCrmRecord(id, request.resource.data); }
+      match /crmTasks/{id} { allow read, delete: if member(); allow create, update: if member() && validCrmRecord(id, request.resource.data); }
+      match /crmActivities/{id} { allow read, delete: if member(); allow create, update: if member() && validCrmRecord(id, request.resource.data); }
+      match /crmProducts/{id} { allow read, delete: if member(); allow create, update: if member() && validCrmRecord(id, request.resource.data); }
+      match /crmBikes/{id} { allow read, delete: if member(); allow create, update: if member() && validCrmRecord(id, request.resource.data); }
+      // Settings shared by all CRM users.
+      match /crmConfig/settings {
+        allow read: if member();
+        allow create, update: if member()
+          && request.resource.data.keys().hasOnly(['currency'])
+          && request.resource.data.currency in ['CHF', 'EUR'];
+        allow delete: if false;
+      }
+      // Each person's display name in the CRM; only they can change it.
+      match /crmProfiles/{uid} {
+        allow read: if member();
+        allow create, update: if member() && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['name', 'email'])
+          && text(request.resource.data.name, 100) && request.resource.data.name.size() > 0
+          && request.resource.data.email == request.auth.token.email;
+        allow delete: if false;
       }
     }
     match /{document=**} { allow read, write: if false; }

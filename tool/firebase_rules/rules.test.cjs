@@ -151,6 +151,17 @@ test('offers are member-only and attributed to the writer', async () => {
   await assertSucceeds(deleteDoc(ref));
 });
 
+test('an offer may carry the customer address', async () => {
+  const ref = doc(client('editor'), `${root}/offers/o1`);
+  await assertSucceeds(setDoc(ref, offer('editor', { customerStreet: 'Grand-Rue 5', customerPostalCode: '1630', customerCity: 'Bulle' })));
+  await assertSucceeds(setDoc(ref, offer('editor', {
+    lines: [{ kind: 'flat', description: 'Anfahrt Zone 3 (32 km)', quantity: 1, unitPriceCents: 8000, travel: true }],
+  })));
+  await assertFails(setDoc(ref, offer('editor', { customerPostalCode: 1630 })));
+  await assertFails(setDoc(ref, offer('editor', { customerCity: 'x'.repeat(101) })));
+  await assertFails(setDoc(ref, offer('editor', { customerCountry: 'CH' })));
+});
+
 test('an offer discount is a percentage or an amount', async () => {
   const ref = doc(client('editor'), `${root}/offers/o1`);
   await assertSucceeds(setDoc(ref, offer('editor', { discount: { label: 'Rabatt', percent: 10 } })));
@@ -198,6 +209,10 @@ test('offer settings, price list and part prices are validated', async () => {
   await assertFails(setDoc(settings, { hourlyRateCents: 90.5 }));
   await assertFails(setDoc(settings, { admin: true }));
   await assertFails(setDoc(doc(db, `${root}/offerConfig/other`), { items: [] }));
+  await assertSucceeds(setDoc(settings, { currency: 'CHF', travelZones: [{ maxKm: 10, priceCents: 3000 }, { maxKm: 25, priceCents: 5000 }] }));
+  await assertSucceeds(setDoc(settings, { travelZones: [] }));
+  await assertFails(setDoc(settings, { travelZones: 'far' }));
+  await assertFails(setDoc(settings, { travelZones: Array.from({ length: 21 }, (_, i) => ({ maxKm: i + 1, priceCents: 100 })) }));
   await assertFails(getDoc(doc(client('pending'), `${root}/offerConfig/settings`)));
   await assertSucceeds(setDoc(doc(db, `${root}/offerConfig/presets`), { items: [{ id: 'p', name: 'Service' }] }));
   await assertFails(setDoc(doc(db, `${root}/offerConfig/presets`), { items: 'none' }));
@@ -260,6 +275,55 @@ test('members share the order list', async () => {
   await assertFails(getDocs(collection(client('pending'), `${root}/orderList`)));
   await assertFails(setDoc(doc(client('pending'), `${root}/orderList/x`), { sku: 'X', quantity: 1 }));
   await assertSucceeds(deleteDoc(line));
+});
+
+test('CRM records are member-only and keyed by their id', async () => {
+  const db = client('editor');
+  const dealer = doc(db, `${root}/crmContacts/c-1`);
+  await assertSucceeds(setDoc(dealer, { id: 'c-1', name: 'Velo Neu', city: 'Chur', status: 'lead' }));
+  await assertSucceeds(setDoc(dealer, { id: 'c-1', name: 'Velo Neu', city: 'Bern', status: 'klant' }));
+  await assertSucceeds(getDocs(collection(client('admin'), `${root}/crmContacts`)));
+  await assertFails(setDoc(doc(db, `${root}/crmContacts/c-2`), { id: 'c-1', name: 'Wrong id' }));
+  await assertFails(setDoc(doc(db, `${root}/crmContacts/c-3`), { name: 'No id' }));
+  const tooMany = { id: 'c-4' };
+  for (let i = 0; i < 40; i++) tooMany[`f${i}`] = i;
+  await assertFails(setDoc(doc(db, `${root}/crmContacts/c-4`), tooMany));
+  for (const c of ['crmDeals', 'crmTasks', 'crmActivities', 'crmProducts', 'crmBikes']) {
+    await assertSucceeds(setDoc(doc(db, `${root}/${c}/x`), { id: 'x' }));
+    await assertFails(getDocs(collection(client('pending'), `${root}/${c}`)));
+  }
+  await assertFails(getDoc(doc(client('pending'), `${root}/crmContacts/c-1`)));
+  await assertFails(setDoc(doc(client('pending'), `${root}/crmContacts/p`), { id: 'p' }));
+  await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), `${root}/crmContacts`)));
+  await assertFails(deleteDoc(doc(client('pending'), `${root}/crmContacts/c-1`)));
+  await assertSucceeds(deleteDoc(dealer));
+  // Only the crm-prefixed collections are opened, nothing else.
+  await assertFails(setDoc(doc(db, `${root}/crmOther/x`), { id: 'x' }));
+});
+
+test('a large CRM upload fits in one batch', async () => {
+  const db = client('editor');
+  const batch = writeBatch(db);
+  for (let i = 0; i < 450; i++) batch.set(doc(db, `${root}/crmContacts/c-${i}`), { id: `c-${i}`, name: `Dealer ${i}` });
+  await assertSucceeds(batch.commit());
+});
+
+test('CRM settings and profiles are validated', async () => {
+  const db = client('editor');
+  const settings = doc(db, `${root}/crmConfig/settings`);
+  await assertSucceeds(setDoc(settings, { currency: 'CHF' }));
+  await assertSucceeds(setDoc(settings, { currency: 'EUR' }));
+  await assertFails(setDoc(settings, { currency: 'USD' }));
+  await assertFails(setDoc(settings, { currency: 'CHF', extra: 1 }));
+  await assertFails(deleteDoc(settings));
+  await assertFails(getDoc(doc(client('pending'), `${root}/crmConfig/settings`)));
+  await assertSucceeds(setDoc(doc(db, `${root}/crmProfiles/editor`), { name: 'Jonas', email: 'editor@example.com' }));
+  await assertSucceeds(getDoc(doc(client('admin'), `${root}/crmProfiles/editor`)));
+  await assertFails(setDoc(doc(db, `${root}/crmProfiles/admin`), { name: 'Not me', email: 'editor@example.com' }));
+  await assertFails(setDoc(doc(db, `${root}/crmProfiles/editor`), { name: 'Jonas', email: 'admin@example.com' }));
+  await assertFails(setDoc(doc(db, `${root}/crmProfiles/editor`), { name: '', email: 'editor@example.com' }));
+  await assertFails(setDoc(doc(db, `${root}/crmProfiles/editor`), { name: 'Jonas', email: 'editor@example.com', role: 'admin' }));
+  await assertFails(setDoc(doc(client('pending'), `${root}/crmProfiles/pending`), { name: 'P', email: 'pending@example.com' }));
 });
 
 test('members add a new product picture but never replace one', async () => {
