@@ -11,7 +11,7 @@ Uint8List buildInventoryReport(List<Part> parts, DateTime generatedAt) {
   excel.setDefaultSheet('Inventory');
   void row(List<CellValue> values) => sheet.appendRow(values);
   TextCellValue text(String value) => TextCellValue(value);
-  row([text('Spoke · Poya, car and garage inventory')]);
+  row([text('MS ERP · Poya, car and garage inventory')]);
   row([text('Generated (UTC)'), text(generatedAt.toUtc().toIso8601String())]);
   row([text('Scope'), text('All inventory, regardless of active filters')]);
   row([

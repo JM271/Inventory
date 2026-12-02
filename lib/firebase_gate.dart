@@ -62,7 +62,7 @@ class _FirebaseGateState extends State<FirebaseGate> {
     builder: (context, init) {
       if (init.hasError) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Spoke · Firebase einrichten')),
+          appBar: AppBar(title: const Text('MS ERP · Firebase einrichten')),
           body: const Padding(
             padding: EdgeInsets.all(24),
             child: Text(

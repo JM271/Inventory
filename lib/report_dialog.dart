@@ -191,7 +191,7 @@ class _ReportDialogState extends State<ReportDialog>
     try {
       final now = DateTime.now().toUtc();
       final name = filename ??=
-          'Spoke-inventory-${now.toIso8601String().replaceAll(':', '-').replaceAll('.', '-')}.xlsx';
+          'MS-ERP-inventory-${now.toIso8601String().replaceAll(':', '-').replaceAll('.', '-')}.xlsx';
       final bytes = reportBytes ??= buildInventoryReport(widget.parts, now);
       final url = await service.upload(name, bytes);
       if (mounted) {

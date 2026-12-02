@@ -25,7 +25,7 @@ Future<Uint8List> buildOrderListPdf(
   List<({Part product, int quantity})> lines,
   DateTime generatedAt,
 ) async {
-  final document = pw.Document(title: 'Order list', author: 'Spoke');
+  final document = pw.Document(title: 'Order list', author: 'MS ERP');
   final date = generatedAt.toLocal();
   String two(int value) => value.toString().padLeft(2, '0');
   final stamp = '${two(date.day)}.${two(date.month)}.${date.year}';
@@ -110,7 +110,7 @@ Future<Uint8List> buildInventoryPdf(
 ) async {
   final document = pw.Document(
     title: 'Inventory - Lagerbericht',
-    author: 'Spoke',
+    author: 'MS ERP',
   );
   final sorted = [...parts]
     ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));

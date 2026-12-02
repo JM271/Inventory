@@ -41,7 +41,7 @@ class InventoryApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    title: 'Spoke · Workshop inventory',
+    title: 'MS ERP · Workshop inventory',
     theme: ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(
